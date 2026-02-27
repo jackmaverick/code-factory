@@ -1,0 +1,52 @@
+{
+  "version": "1",
+  "riskTierRules": {
+    "high": [
+      "app/api/**",
+      "lib/tools/**",
+      "db/schema.ts",
+      "middleware.ts",
+      "harness/**",
+      ".github/workflows/**"
+    ],
+    "low": ["**"]
+  },
+  "mergePolicy": {
+    "high": {
+      "requiredChecks": [
+        "risk-policy-gate",
+        "harness-smoke",
+        "Browser Evidence",
+        "CI Pipeline"
+      ],
+      "requireCodeReview": true
+    },
+    "low": {
+      "requiredChecks": ["risk-policy-gate", "CI Pipeline"],
+      "requireCodeReview": false
+    }
+  },
+  "docsDriftRules": {
+    "watchPaths": [
+      "harness/risk-policy.json",
+      ".github/workflows/**"
+    ],
+    "requireUpdatedDocs": [
+      "HARNESS.md"
+    ]
+  },
+  "browserEvidence": {
+    "requiredFlows": [
+      "login",
+      "legal-chat-send-message",
+      "legal-chat-receive-response"
+    ],
+    "requiredFields": [
+      "entrypoint",
+      "accountIdentity",
+      "timestamp",
+      "screenshots"
+    ],
+    "maxAgeSec": 3600
+  }
+}

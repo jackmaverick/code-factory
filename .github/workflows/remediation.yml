@@ -1,0 +1,87 @@
+name: Remediation Agent
+
+# Optional but high-leverage: when Greptile finds actionable issues,
+# trigger a coding agent to fix them in-branch.
+
+on:
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+jobs:
+  remediate:
+    name: Auto-remediate review findings
+    # Only run when Greptile review check fails (has findings)
+    if: |
+      github.event.check_run.name == 'Greptile Code Review' &&
+      github.event.check_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find associated PR
+        id: pr
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          HEAD_SHA="${{ github.event.check_run.head_sha }}"
+          PR_DATA=$(gh pr list --json number,headRefName,headRepositoryOwner --jq ".[] | select(.headRefName != \"\")" -R "${{ github.repository }}")
+          PR_NUMBER=$(echo "$PR_DATA" | jq -r '.number' | head -1)
+          PR_BRANCH=$(echo "$PR_DATA" | jq -r '.headRefName' | head -1)
+          echo "number=$PR_NUMBER" >> $GITHUB_OUTPUT
+          echo "branch=$PR_BRANCH" >> $GITHUB_OUTPUT
+          echo "head_sha=$HEAD_SHA" >> $GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: steps.pr.outputs.number
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        if: steps.pr.outputs.number
+        run: npm ci
+
+      # ---------------------------------------------------------------
+      # REMEDIATION AGENT HOOK
+      #
+      # Replace this step with your preferred coding agent:
+      #   - OpenAI Codex Action
+      #   - Claude Code GitHub Action
+      #   - Custom LLM-based fixer
+      #
+      # The agent should:
+      #   1. Read review context (PR comments, review findings)
+      #   2. Generate and apply code patches
+      #   3. Run focused local validation (typecheck, relevant tests)
+      #   4. Commit and push to the same PR branch
+      #
+      # Guardrails:
+      #   - Pin model + effort for reproducibility
+      #   - Skip stale comments not matching current head
+      #   - Never bypass policy gates
+      # ---------------------------------------------------------------
+      - name: "[placeholder] Run remediation agent"
+        if: steps.pr.outputs.number
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          echo "::notice::Remediation agent placeholder"
+          echo "To enable auto-remediation, replace this step with your coding agent."
+          echo ""
+          echo "Example with Claude Code Action:"
+          echo "  - uses: anthropics/claude-code-action@v1"
+          echo "    with:"
+          echo "      prompt: 'Fix the Greptile review findings on this PR'"
+          echo ""
+          echo "The agent push will trigger PR synchronize -> greptile-rerun -> policy gate"

@@ -1,0 +1,64 @@
+name: Harness Gap
+description: A production regression or incident that should become a harness case
+title: "[Harness Gap] "
+labels: ["harness-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Harness Gap Tracker
+        Production regression → harness gap issue → case added → SLA tracked
+
+  - type: input
+    id: incident
+    attributes:
+      label: Incident Reference
+      description: Link to the incident, alert, or customer report
+      placeholder: "https://..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Brief description of the regression
+    validations:
+      required: true
+
+  - type: textarea
+    id: root-cause
+    attributes:
+      label: Root cause
+      description: What caused the regression?
+
+  - type: textarea
+    id: harness-case
+    attributes:
+      label: Proposed harness case
+      description: |
+        What test case should be added to prevent this?
+        Include: file path, test description, assertions needed
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - P0 - Critical (data loss, security breach)
+        - P1 - High (broken user flow, revenue impact)
+        - P2 - Medium (degraded experience)
+        - P3 - Low (cosmetic, minor)
+    validations:
+      required: true
+
+  - type: input
+    id: sla
+    attributes:
+      label: Target SLA
+      description: When should the harness case be added?
+      placeholder: "48h / 1 week / next sprint"
+    validations:
+      required: true

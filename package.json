@@ -1,0 +1,37 @@
+{
+  "name": "code-factory",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "build:ci": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "harness:risk-tier": "tsx harness/scripts/compute-risk-tier.ts",
+    "harness:policy-gate": "tsx harness/scripts/assert-policy.ts",
+    "harness:docs-drift": "tsx harness/scripts/assert-docs-drift.ts",
+    "harness:smoke": "tsx harness/scripts/run-smoke-tests.ts",
+    "harness:ui:capture-browser-evidence": "tsx harness/scripts/capture-browser-evidence.ts",
+    "harness:ui:verify-browser-evidence": "tsx harness/scripts/verify-browser-evidence.ts",
+    "harness:ui:pre-pr": "npm run harness:ui:capture-browser-evidence && npm run harness:ui:verify-browser-evidence",
+    "harness:weekly-metrics": "tsx harness/scripts/weekly-metrics.ts"
+  },
+  "dependencies": {
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@octokit/rest": "^21.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "minimatch": "^10.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
