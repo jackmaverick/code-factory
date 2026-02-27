@@ -1,7 +1,7 @@
 name: Remediation Agent
 
-# Optional but high-leverage: when Greptile finds actionable issues,
-# trigger a coding agent to fix them in-branch.
+# When Greptile finds actionable issues, trigger Claude Code to fix them in-branch.
+# The fix commit triggers PR synchronize -> greptile-rerun -> policy gate.
 
 on:
   check_run:
@@ -15,7 +15,6 @@ permissions:
 jobs:
   remediate:
     name: Auto-remediate review findings
-    # Only run when Greptile review check fails (has findings)
     if: |
       github.event.check_run.name == 'Greptile Code Review' &&
       github.event.check_run.conclusion == 'failure'
@@ -27,9 +26,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           HEAD_SHA="${{ github.event.check_run.head_sha }}"
-          PR_DATA=$(gh pr list --json number,headRefName,headRepositoryOwner --jq ".[] | select(.headRefName != \"\")" -R "${{ github.repository }}")
-          PR_NUMBER=$(echo "$PR_DATA" | jq -r '.number' | head -1)
-          PR_BRANCH=$(echo "$PR_DATA" | jq -r '.headRefName' | head -1)
+          PR_DATA=$(gh pr list --json number,headRefName --jq ".[] | select(.headRefName != \"\")" -R "${{ github.repository }}" | head -1)
+          PR_NUMBER=$(echo "$PR_DATA" | jq -r '.number')
+          PR_BRANCH=$(echo "$PR_DATA" | jq -r '.headRefName')
           echo "number=$PR_NUMBER" >> $GITHUB_OUTPUT
           echo "branch=$PR_BRANCH" >> $GITHUB_OUTPUT
           echo "head_sha=$HEAD_SHA" >> $GITHUB_OUTPUT
@@ -50,38 +49,23 @@ jobs:
         if: steps.pr.outputs.number
         run: npm ci
 
-      # ---------------------------------------------------------------
-      # REMEDIATION AGENT HOOK
-      #
-      # Replace this step with your preferred coding agent:
-      #   - OpenAI Codex Action
-      #   - Claude Code GitHub Action
-      #   - Custom LLM-based fixer
-      #
-      # The agent should:
-      #   1. Read review context (PR comments, review findings)
-      #   2. Generate and apply code patches
-      #   3. Run focused local validation (typecheck, relevant tests)
-      #   4. Commit and push to the same PR branch
-      #
-      # Guardrails:
-      #   - Pin model + effort for reproducibility
-      #   - Skip stale comments not matching current head
-      #   - Never bypass policy gates
-      # ---------------------------------------------------------------
-      - name: "[placeholder] Run remediation agent"
+      - name: Run Claude Code remediation
         if: steps.pr.outputs.number
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-        run: |
-          echo "::notice::Remediation agent placeholder"
-          echo "To enable auto-remediation, replace this step with your coding agent."
-          echo ""
-          echo "Example with Claude Code Action:"
-          echo "  - uses: anthropics/claude-code-action@v1"
-          echo "    with:"
-          echo "      prompt: 'Fix the Greptile review findings on this PR'"
-          echo ""
-          echo "The agent push will trigger PR synchronize -> greptile-rerun -> policy gate"
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            The Greptile code review found actionable issues on this PR.
+
+            Instructions:
+            1. Read the Greptile review comments on this PR (only comments for the current head SHA: ${{ steps.pr.outputs.head_sha }})
+            2. Fix all actionable findings
+            3. Run `npm run typecheck` and `npm test` to validate your fixes
+            4. Do NOT modify harness/risk-policy.json or any workflow files
+            5. Do NOT bypass any policy gates
+            6. Commit your fixes with a clear message prefixed with "fix:"
+
+            Skip any stale comments that don't match the current head SHA.
+          model: "claude-sonnet-4-20250514"
+          timeout_minutes: 15
+          allowed_tools: "Edit,Write,Bash,Read,Glob,Grep"

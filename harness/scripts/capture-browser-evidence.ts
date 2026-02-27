@@ -1,9 +1,17 @@
 import { execSync } from "child_process";
-import { mkdirSync, writeFileSync, existsSync } from "fs";
+import { mkdirSync, writeFileSync } from "fs";
+import { chromium, type Browser, type Page } from "@playwright/test";
 import path from "path";
 
 const EVIDENCE_DIR = path.resolve(__dirname, "../../.evidence");
+const SCREENSHOTS_DIR = path.join(EVIDENCE_DIR, "screenshots");
 const MANIFEST_PATH = path.join(EVIDENCE_DIR, "manifest.json");
+
+const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
+const TEST_ACCOUNT = {
+  email: process.env.TEST_ACCOUNT_EMAIL ?? "test@example.com",
+  password: process.env.TEST_ACCOUNT_PASSWORD ?? "test-password",
+};
 
 interface EvidenceEntry {
   flow: string;
@@ -20,15 +28,112 @@ interface EvidenceManifest {
   entries: EvidenceEntry[];
 }
 
-/**
- * Capture browser evidence for required UI flows.
- *
- * This is a framework — fill in the actual Playwright/Cypress commands
- * for each flow in your project. The structure ensures evidence is
- * machine-verifiable in CI.
- */
+interface FlowDefinition {
+  name: string;
+  entrypoint: string;
+  run: (page: Page) => Promise<Record<string, boolean>>;
+}
+
+const flows: FlowDefinition[] = [
+  {
+    name: "login",
+    entrypoint: "/login",
+    run: async (page) => {
+      await page.goto(`${BASE_URL}/login`);
+      const pageLoaded = await page.title().then(() => true).catch(() => false);
+
+      // Fill login form
+      const emailInput = page.locator('[name="email"], [type="email"], #email').first();
+      const passwordInput = page.locator('[name="password"], [type="password"], #password').first();
+      const submitButton = page.locator('button[type="submit"], button:has-text("Sign in"), button:has-text("Log in")').first();
+
+      const hasForm = await emailInput.isVisible({ timeout: 5000 }).catch(() => false);
+
+      if (hasForm) {
+        await emailInput.fill(TEST_ACCOUNT.email);
+        await passwordInput.fill(TEST_ACCOUNT.password);
+        await submitButton.click();
+        await page.waitForLoadState("networkidle");
+      }
+
+      return {
+        "page-loaded": pageLoaded,
+        "login-form-present": hasForm,
+      };
+    },
+  },
+  {
+    name: "legal-chat-send-message",
+    entrypoint: "/legal-chat",
+    run: async (page) => {
+      await page.goto(`${BASE_URL}/legal-chat`);
+      const pageLoaded = await page.title().then(() => true).catch(() => false);
+
+      // Find chat input and send a message
+      const chatInput = page.locator(
+        'textarea, input[type="text"][placeholder*="message" i], [contenteditable="true"]'
+      ).first();
+      const sendButton = page.locator(
+        'button:has-text("Send"), button[type="submit"], button[aria-label*="send" i]'
+      ).first();
+
+      const hasChatInput = await chatInput.isVisible({ timeout: 5000 }).catch(() => false);
+
+      if (hasChatInput) {
+        await chatInput.fill("Test message for browser evidence capture");
+        const hasSendButton = await sendButton.isVisible({ timeout: 2000 }).catch(() => false);
+        if (hasSendButton) {
+          await sendButton.click();
+        } else {
+          await chatInput.press("Enter");
+        }
+        await page.waitForTimeout(2000);
+      }
+
+      return {
+        "page-loaded": pageLoaded,
+        "chat-input-present": hasChatInput,
+        "message-sent": hasChatInput,
+      };
+    },
+  },
+  {
+    name: "legal-chat-receive-response",
+    entrypoint: "/legal-chat",
+    run: async (page) => {
+      await page.goto(`${BASE_URL}/legal-chat`);
+      const pageLoaded = await page.title().then(() => true).catch(() => false);
+
+      // Send a message and wait for response
+      const chatInput = page.locator(
+        'textarea, input[type="text"][placeholder*="message" i], [contenteditable="true"]'
+      ).first();
+
+      const hasChatInput = await chatInput.isVisible({ timeout: 5000 }).catch(() => false);
+      let responseReceived = false;
+
+      if (hasChatInput) {
+        await chatInput.fill("What is a contract?");
+        await chatInput.press("Enter");
+
+        // Wait for a response element to appear (assistant message)
+        responseReceived = await page
+          .locator('[data-role="assistant"], .assistant-message, [class*="response"], [class*="answer"]')
+          .first()
+          .isVisible({ timeout: 30000 })
+          .catch(() => false);
+      }
+
+      return {
+        "page-loaded": pageLoaded,
+        "response-received": responseReceived,
+      };
+    },
+  },
+];
+
 async function captureEvidence(): Promise<void> {
-  mkdirSync(EVIDENCE_DIR, { recursive: true });
+  mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
   const headSha = getHeadSha();
   const manifest: EvidenceManifest = {
@@ -37,59 +142,48 @@ async function captureEvidence(): Promise<void> {
     entries: [],
   };
 
-  // Define your flows here — each should launch a browser, perform the flow,
-  // and capture screenshots.
-  const flows: Array<{
-    name: string;
-    entrypoint: string;
-    capture: () => Promise<{ screenshots: string[]; assertions: Record<string, boolean> }>;
-  }> = [
-    {
-      name: "login",
-      entrypoint: "/login",
-      capture: async () => {
-        // TODO: Replace with actual Playwright/Cypress automation
-        // Example:
-        //   const page = await browser.newPage();
-        //   await page.goto(baseUrl + '/login');
-        //   await page.fill('[name=email]', testUser.email);
-        //   await page.fill('[name=password]', testUser.password);
-        //   await page.click('button[type=submit]');
-        //   await page.screenshot({ path: screenshotPath });
-        console.log("  [stub] Login flow — implement with your browser automation");
-        return { screenshots: [], assertions: { "page-loaded": true } };
-      },
-    },
-    {
-      name: "legal-chat-send-message",
-      entrypoint: "/legal-chat",
-      capture: async () => {
-        console.log("  [stub] Legal chat send — implement with your browser automation");
-        return { screenshots: [], assertions: { "message-sent": true } };
-      },
-    },
-    {
-      name: "legal-chat-receive-response",
-      entrypoint: "/legal-chat",
-      capture: async () => {
-        console.log("  [stub] Legal chat receive — implement with your browser automation");
-        return { screenshots: [], assertions: { "response-received": true } };
-      },
-    },
-  ];
+  const browser: Browser = await chromium.launch({ headless: true });
 
-  for (const flow of flows) {
-    console.log(`Capturing: ${flow.name}`);
-    const { screenshots, assertions } = await flow.capture();
+  try {
+    for (const flow of flows) {
+      console.log(`Capturing: ${flow.name}`);
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 720 },
+      });
+      const page = await context.newPage();
 
-    manifest.entries.push({
-      flow: flow.name,
-      entrypoint: flow.entrypoint,
-      accountIdentity: process.env.TEST_ACCOUNT_IDENTITY ?? "test@example.com",
-      timestamp: new Date().toISOString(),
-      screenshots,
-      assertions,
-    });
+      let assertions: Record<string, boolean> = {};
+      try {
+        assertions = await flow.run(page);
+      } catch (err) {
+        console.error(`  [error] ${flow.name}: ${err}`);
+        assertions = { "flow-completed": false };
+      }
+
+      // Capture screenshot
+      const screenshotName = `${flow.name}-${Date.now()}.png`;
+      const screenshotPath = path.join(SCREENSHOTS_DIR, screenshotName);
+      await page.screenshot({ path: screenshotPath, fullPage: true });
+      console.log(`  [screenshot] ${screenshotName}`);
+
+      manifest.entries.push({
+        flow: flow.name,
+        entrypoint: flow.entrypoint,
+        accountIdentity: TEST_ACCOUNT.email,
+        timestamp: new Date().toISOString(),
+        screenshots: [screenshotPath],
+        assertions,
+      });
+
+      await context.close();
+
+      // Log assertion results
+      for (const [key, value] of Object.entries(assertions)) {
+        console.log(`  ${value ? "[pass]" : "[FAIL]"} ${key}`);
+      }
+    }
+  } finally {
+    await browser.close();
   }
 
   writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2));

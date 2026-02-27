@@ -90,6 +90,7 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run harness:ui:capture-browser-evidence
       - run: npm run harness:ui:verify-browser-evidence
       - uses: actions/upload-artifact@v4
