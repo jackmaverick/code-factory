@@ -1,11 +1,16 @@
 name: Remediation Agent
 
-# When Greptile finds actionable issues, trigger Claude Code to fix them in-branch.
-# The fix commit triggers PR synchronize -> greptile-rerun -> policy gate.
+# Manual-trigger remediation: when Greptile finds issues, click "Run workflow"
+# to let Claude Code fix them in-branch. The fix commit triggers
+# PR synchronize -> greptile-rerun -> policy gate.
 
 on:
-  check_run:
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to remediate"
+        required: true
+        type: number
 
 permissions:
   contents: write
@@ -15,21 +20,17 @@ permissions:
 jobs:
   remediate:
     name: Auto-remediate review findings
-    if: |
-      github.event.check_run.name == 'Greptile Code Review' &&
-      github.event.check_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     steps:
-      - name: Find associated PR
+      - name: Find PR details
         id: pr
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          HEAD_SHA="${{ github.event.check_run.head_sha }}"
-          PR_DATA=$(gh pr list --json number,headRefName --jq ".[] | select(.headRefName != \"\")" -R "${{ github.repository }}" | head -1)
-          PR_NUMBER=$(echo "$PR_DATA" | jq -r '.number')
+          PR_DATA=$(gh pr view ${{ inputs.pr_number }} --json headRefName,headRefOid -R "${{ github.repository }}")
           PR_BRANCH=$(echo "$PR_DATA" | jq -r '.headRefName')
-          echo "number=$PR_NUMBER" >> $GITHUB_OUTPUT
+          HEAD_SHA=$(echo "$PR_DATA" | jq -r '.headRefOid')
+          echo "number=${{ inputs.pr_number }}" >> $GITHUB_OUTPUT
           echo "branch=$PR_BRANCH" >> $GITHUB_OUTPUT
           echo "head_sha=$HEAD_SHA" >> $GITHUB_OUTPUT
 
